@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Upload & Viewer (Cloudflare R2)</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; }
+    #dropzone {
+      border: 2px dashed #999; padding: 40px; text-align: center;
+      border-radius: 10px; cursor: pointer; margin-bottom: 20px;
+    }
+    .pdf-link { display: block; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Upload PDFs</h1>
+  <div id="dropzone">Drag & Drop PDFs here or click to upload</div>
+  <div id="pdf-list"></div>
+
+  <script type="module">
+    import { S3Client, PutObjectCommand } from "https://cdn.skypack.dev/@aws-sdk/client-s3";
+
+    // Replace these with your Cloudflare R2 credentials and bucket info
+    const accountId = "YOUR_ACCOUNT_ID";
+    const accessKeyId = "YOUR_ACCESS_KEY";
+    const secretAccessKey = "YOUR_SECRET_KEY";
+    const bucketName = "YOUR_BUCKET_NAME";
+
+    const s3 = new S3Client({
+      region: "auto",
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId, secretAccessKey },
+    });
+
+    const dropzone = document.getElementById("dropzone");
+    const list = document.getElementById("pdf-list");
+
+    dropzone.addEventListener("click", () => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "application/pdf";
+      input.multiple = true;
+      input.onchange = (e) => handleFiles(e.target.files);
+      input.click();
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.style.borderColor = "#333";
+    });
+
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.style.borderColor = "#999";
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      handleFiles(e.dataTransfer.files);
+    });
+
+    async function handleFiles(files) {
+      for (let file of files) {
+        try {
+          const cmd = new PutObjectCommand({
+            Bucket: bucketName,
+            Key: file.name,
+            Body: file,
+            ContentType: "application/pdf",
+          });
+          await s3.send(cmd);
+          const url = `https://${bucketName}.${accountId}.r2.cloudflarestorage.com/${encodeURIComponent(file.name)}`;
+          addLink(file.name, url);
+        } catch (err) {
+          console.error("Upload failed", err);
+          alert("Upload failed: " + err.message);
+        }
+      }
+    }
+
+    function addLink(name, url) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.textContent = name;
+      a.className = "pdf-link";
+      a.target = "_blank";
+      list.appendChild(a);
+    }
+  </script>
+</body>
+</html>
